@@ -7,7 +7,36 @@ from unittest.mock import Mock, patch
 
 from dashboard import redact_log_line, rotation_command
 from dashboard_control import load_control_state, set_new_entries_paused
+from candle_utils import interval_milliseconds, select_closed_candles
 from rotation_trader import SmartRotationTrader
+
+
+class ClosedCandleTests(unittest.TestCase):
+    def test_excludes_current_hour_candle_until_interval_has_elapsed(self):
+        candles = [
+            {"timestamp": 3_600_000, "close": 100.0},
+            {"timestamp": 7_200_000, "close": 101.0},
+        ]
+
+        result = select_closed_candles(candles, "1h", now_ms=10_799_999)
+
+        self.assertEqual(result, candles[:1])
+
+    def test_includes_candle_at_exact_close_boundary(self):
+        candles = [
+            {"timestamp": 3_600_000, "close": 100.0},
+            {"timestamp": 7_200_000, "close": 101.0},
+        ]
+
+        result = select_closed_candles(candles, "1h", now_ms=10_800_000)
+
+        self.assertEqual(result, candles)
+
+    def test_rejects_unsupported_intervals_and_missing_timestamps(self):
+        with self.assertRaises(ValueError):
+            interval_milliseconds("1M")
+        with self.assertRaises(ValueError):
+            select_closed_candles([{"close": 1.0}], "1h", now_ms=1)
 
 
 class DashboardControlTests(unittest.TestCase):

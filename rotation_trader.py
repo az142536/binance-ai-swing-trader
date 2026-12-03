@@ -19,6 +19,7 @@ from strategy import AISwingStrategy, SwingPosition
 from scanner import DEFAULT_WATCHLIST, SymbolScanner
 from risk_controls import DailyRiskGuard
 from dashboard_control import load_control_state
+from candle_utils import select_closed_candles
 
 DAILY_LOSS_LIMIT = 0.04
 MAX_CONSECUTIVE_LOSSES = 3
@@ -205,6 +206,7 @@ class SmartRotationTrader:
 
         try:
             bars = self._get_symbol_bars("BTCUSDT", total_bars=250)
+            bars = select_closed_candles(bars, self.interval)
             if not bars or len(bars) < 50:
                 return {"is_bullish": True, "reason": "BTC 行情不足，略過大盤過濾"}
 
@@ -459,10 +461,14 @@ class SmartRotationTrader:
 
                 try:
                     bars = self._get_symbol_bars(sym, total_bars=250)
-                    X, indicators_cache = extract_features(bars)
-                    last_idx = len(bars) - 1
-                    curr_bar = bars[last_idx]
-                    close = curr_bar["close"]
+                    if not bars:
+                        continue
+                    current_price = bars[-1]["close"]
+                    signal_bars = select_closed_candles(bars, self.interval)
+                    if len(signal_bars) < 220:
+                        continue
+                    X, indicators_cache = extract_features(signal_bars)
+                    last_idx = len(signal_bars) - 1
                     atr = indicators_cache["atr"][last_idx]
                     
                     model = self._get_or_train_model(sym)
@@ -485,7 +491,7 @@ class SmartRotationTrader:
                         "prev_macd_hist": indicators_cache["macd_hist"][last_idx - 1] if last_idx > 0 else 0.0
                     }
 
-                    entry_check = self.strategy.evaluate_entry(ai_prob, close, curr_ind)
+                    entry_check = self.strategy.evaluate_entry(ai_prob, current_price, curr_ind)
                     if entry_check["should_buy"]:
                         # 計算綜合起漲動能得分
                         adx_val = indicators_cache["adx"][last_idx]
@@ -495,7 +501,7 @@ class SmartRotationTrader:
                             "symbol": sym,
                             "ai_prob": ai_prob,
                             "score": momentum_score,
-                            "close": close,
+                            "close": current_price,
                             "atr": atr,
                             "reason": entry_check["reason"]
                         })
