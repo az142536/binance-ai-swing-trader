@@ -16,3 +16,8 @@ models/*.json
 # Archives
 *.zip
 
+*.env
+*.key
+data/
+models/
+auto_deploy.sh
